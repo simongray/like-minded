@@ -21,17 +21,18 @@
             [dk.simongray.like-minded.bytes :as bytes]
             [dk.simongray.like-minded.document :as document]
             [dk.simongray.like-minded.time :as time]
-            [dk.simongray.wary-fetch.async :as async])
-  #?(:clj (:import [java.security MessageDigest])))
+            [dk.simongray.wary-fetch.async :as async]
+            [dk.simongray.webcrypto.hash :as hash]))
 
+;; Web Cryptography API, section 10.2.1: a browser has SubtleCrypto only in
+;; a secure context, so a page served over plain HTTP from another name
+;; than localhost has none, and the hash of webcrypto-clj needs none
 (defn hashed
   "The SHA-256 of the key `k` as printed, in hexadecimal, in ClojureScript
   as a promise."
   [k]
-  (let [b (bytes/encode (pr-str k))]
-    #?(:clj  (bytes/hex (.digest (MessageDigest/getInstance "SHA-256") b))
-       :cljs (.then (.digest (.-subtle js/crypto) "SHA-256" b)
-                    #(bytes/hex (js/Uint8Array. %))))))
+  (let [h (bytes/hex (hash/digest :sha-256 (bytes/encode (pr-str k))))]
+    #?(:clj h :cljs (js/Promise.resolve h))))
 
 (defn document-name
   "The name of the document of the `cache` that keeps the value of the key

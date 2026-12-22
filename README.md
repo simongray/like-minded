@@ -309,8 +309,10 @@ Principles
   in the closure of the constructor.
 - **One codebase.** The library is written in `.cljc`, and depends on
   mind-meld, [webdav-clj](https://github.com/simongray/webdav-clj) for
-  WebDAV, and [wary-fetch](https://github.com/simongray/wary-fetch) to
-  send its requests.
+  WebDAV, [wary-fetch](https://github.com/simongray/wary-fetch) to send
+  its requests, and
+  [webcrypto-clj](https://github.com/simongray/webcrypto-clj) for the
+  hashes of a cache's keys.
 
 Development
 -----------
