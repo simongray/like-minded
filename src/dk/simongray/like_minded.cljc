@@ -135,7 +135,7 @@
                 (push! store opts state cursor at)))}))
 
 ;; A pull that finds nothing new is one small request with a document per
-;; device, so it can come every few seconds. For comparison, Nextcloud's
+;; device, so it can run every few seconds. For comparison, Nextcloud's
 ;; desktop client asks its server for changes every 30 seconds by default
 ;; (DEFAULT_REMOTE_POLL_INTERVAL).
 ;; https://github.com/nextcloud/desktop/blob/master/src/libsync/configfile.cpp
@@ -145,7 +145,7 @@
   - :after-change, after a change to the local state
   - :idle, when nothing changed
   - :after-failure, after each failure in a row, repeating the last wait
-  - :pull, before a pull that asks whether another device wrote"
+  - :pull, before pulling again to check whether another device wrote"
   {:after-change  10
    :idle          900
    :after-failure [30 60 300 900]
@@ -184,11 +184,12 @@
 
 (defn next-pull
   "When to pull again at `at`, after the last `step` of sync! or pull!,
-  with the waits of `cadence`: its :pull after the step, never before
-  `at`, and `at` without a step.
+  with the waits of `cadence`.
 
-  It's nil after a step that failed, since next-sync then says when to
-  try again, and a sync pulls too. The `cadence` goes over the defaults."
+  The result is the :pull wait after the step. It's never before `at`,
+  and without a step, it's `at`. It's nil after a step that failed:
+  next-sync then says when to try again, and a sync pulls too. The
+  `cadence` goes over the defaults."
   ([step at]
    (next-pull step at {}))
   ([{:keys [failures] stepped-at :at :as step} at cadence]
@@ -411,12 +412,12 @@
 
 (defn pull!
   "Pull from `backends` and merge into `state` with the `opts` of sync!,
-  and push nothing, e.g. to ask every few seconds whether another device
+  without pushing, e.g. to check every few seconds whether another device
   wrote.
 
-  It returns what sync! does. Give its :cursors to the next step, whose
-  push then writes what this one merged. With a document per device, a
-  pull that finds nothing new is one listing of the store."
+  It returns what sync! returns. Pass its :cursors to the next step, so
+  that the next push writes what this pull merged. With a document per
+  device, a pull that finds nothing new costs one listing of the store."
   [state backends opts]
   (let [kept (fn [_ cursor _] {:cursor cursor})]
     (sync! state (map #(assoc % :push kept) backends) opts)))
