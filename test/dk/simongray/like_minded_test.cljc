@@ -167,7 +167,13 @@
     (is (= (s 900) (sync/next-sync {:at at :failures 1 :changed? true} (s 1) {:after-failure [900]})) "a failure counts before a change")
     (is (= (s 1000) (sync/next-sync {:at at} (s 1000))) "never before now")
     (is (= (s 5) (sync/next-sync {} (s 5))) "now, when there was no step yet")
-    (is (= (s 60) (sync/next-sync {:at at} (s 1) {:idle 60})) "the cadence is the app's to set")))
+    (is (= (s 60) (sync/next-sync {:at at} (s 1) {:idle 60})) "the cadence is the app's to set")
+    (testing "and to pull next"
+      (is (= (s 15) (sync/next-pull {:at at} (s 1))) "seconds after the last step")
+      (is (= (s 1000) (sync/next-pull {:at at} (s 1000))) "never before now")
+      (is (= (s 5) (sync/next-pull {} (s 5))) "now, when there was no step yet")
+      (is (nil? (sync/next-pull {:at at :failures 1} (s 1))) "not after a failure, which the next sync tries again")
+      (is (= (s 60) (sync/next-pull {:at at} (s 1) {:pull 60})) "the cadence is the app's to set"))))
 
 #?(:clj
    (deftest a-folder-of-documents
@@ -195,6 +201,35 @@
              (is (= written (:version (@documents "phone.edn"))))
              (is (= (:cursors phone2) (:cursors phone3)))
              (is (= {"laptop.edn" "1" "phone.edn" "2"} (:versions (get (:cursors phone3) "memory"))))))))))
+
+#?(:clj
+   (deftest a-pull-that-pushes-nothing
+     (let [calls   (atom [])
+           noting  (fn [store k]
+                     (update store k (fn [f] (fn [& args] (swap! calls conj k) (apply f args)))))
+           backend (sync/backend (reduce noting (store/memory) [:list :fetch :put]) with-notes)
+           phone   (sync/sync! (phone-notes) [backend] (assoc with-notes :at t2))
+           _       (reset! calls [])
+           idle    (sync/pull! (:state phone) [backend] (assoc with-notes :at t3 :cursors (:cursors phone)))]
+       (is (= [:list] @calls) "with nothing new, a pull is one listing")
+       (is (= (select-keys phone [:state :cursors]) (select-keys idle [:state :cursors])) "which changes nothing")
+       (sync/sync! (laptop-notes) [backend] (assoc with-notes :at t3))
+       (reset! calls [])
+       (let [pulled (sync/pull! (:state idle) [backend] (assoc with-notes :at t4 :cursors (:cursors idle)))]
+         (is (= [:list :fetch] @calls) "after another device wrote, its document is fetched")
+         (is (= "Buy six eggs" (text (:state pulled) "eggs")) "and merged")
+         (sync/sync! (:state pulled) [backend] (assoc with-notes :at t4 :cursors (:cursors pulled)))
+         (is (= [:list :put] (drop 2 @calls)) "the next sync writes what the pull merged")))))
+
+#?(:clj
+   (deftest a-step-that-writes-nothing
+     (let [encoded (atom 0)
+           codec   (update document/edn-codec :encode #(fn [envelope] (swap! encoded inc) (% envelope)))
+           opts    (assoc with-notes :codec codec)
+           backend (sync/backend (store/memory) opts)
+           phone   (sync/sync! (phone-notes) [backend] (assoc opts :at t2))]
+       (sync/sync! (:state phone) [backend] (assoc opts :at t3 :cursors (:cursors phone)))
+       (is (= 1 @encoded) "encodes no document either"))))
 
 #?(:clj
    (deftest a-step-at-the-time-of-the-clock

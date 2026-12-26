@@ -62,9 +62,9 @@
   cursor, and deletes the documents of the other retired devices. That of
   a device that retires itself stays, for the others to read."
   [{:keys [put delete] :as store} opts state {:keys [versions] :as cursor} at]
-  (let [own     (document/for-device state at opts)
-        written (hash state)
+  (let [written (hash state)
         named   #(document/name-of % opts)
+        own     (named (:device state))
         listed? #(contains? versions (named %))
         retired (->> (keys (:retired state))
                      (remove #{(:device state)})
@@ -72,7 +72,7 @@
         delete! #(delete (named %))]
     (async/then
      (when (not= written (:hash cursor))
-       (put (:name own) (:body own) {}))
+       (put own (document/encode state at opts) {}))
      (fn [result]
        (async/then
         (when delete
@@ -81,5 +81,4 @@
           (let [left (reduce dissoc versions (map named retired))]
             {:cursor (cond-> (assoc cursor :hash written :versions left)
                        result
-                       (assoc-in [:versions (:name own)]
-                                 (:version result)))})))))))
+                       (assoc-in [:versions own] (:version result)))})))))))

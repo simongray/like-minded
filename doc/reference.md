@@ -195,6 +195,9 @@ every tombstone, or the options of the compact function of the CRDT.
   the device keeps the steps of other tabs out too.
 - The state needs a `:device` that is a plain file name, since it names
   the document of the device, and `sync!` throws without one.
+- A step of `pull!` is a step of `sync!` without the pushes. It merges,
+  acknowledges and compacts the same, and each backend keeps the cursor
+  of its pull, so the next `sync!` writes what the pull merged.
 
 Each diagnostic in the report is a map with an `:id`, a `:level` and a
 `:message`, and `diagnostics/catalogue` describes every id.

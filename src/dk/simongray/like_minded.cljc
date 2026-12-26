@@ -134,15 +134,22 @@
                 {:cursor cursor}
                 (push! store opts state cursor at)))}))
 
+;; A pull that finds nothing new is one small request with a document per
+;; device, so it can come every few seconds. For comparison, Nextcloud's
+;; desktop client asks its server for changes every 30 seconds by default
+;; (DEFAULT_REMOTE_POLL_INTERVAL).
+;; https://github.com/nextcloud/desktop/blob/master/src/libsync/configfile.cpp
 (def default-cadence
   "How many seconds to wait before syncing again:
 
   - :after-change, after a change to the local state
   - :idle, when nothing changed
-  - :after-failure, after each failure in a row, repeating the last wait"
+  - :after-failure, after each failure in a row, repeating the last wait
+  - :pull, before a pull that asks whether another device wrote"
   {:after-change  10
    :idle          900
-   :after-failure [30 60 300 900]})
+   :after-failure [30 60 300 900]
+   :pull          15})
 
 (defn next-sync
   "When to sync again at `at`, after the last sync `step`, with the waits
@@ -174,6 +181,22 @@
          due      (when synced-at
                     (time/later synced-at wait))]
      (time/latest due at))))
+
+(defn next-pull
+  "When to pull again at `at`, after the last `step` of sync! or pull!,
+  with the waits of `cadence`: its :pull after the step, never before
+  `at`, and `at` without a step.
+
+  It's nil after a step that failed, since next-sync then says when to
+  try again, and a sync pulls too. The `cadence` goes over the defaults."
+  ([step at]
+   (next-pull step at {}))
+  ([{:keys [failures] stepped-at :at :as step} at cadence]
+   {:pre [(map? cadence)]}
+   (when-not (pos? (or failures 0))
+     (time/latest (some-> stepped-at
+                          (time/later (:pull (merge default-cadence cadence))))
+                  at))))
 
 (defn- failure
   "The diagnostic of the `backend` whose pull or push failed with `error`."
@@ -385,6 +408,18 @@
     (guarded state
              #(skipped state at opts)
              #(step! state backends at opts))))
+
+(defn pull!
+  "Pull from `backends` and merge into `state` with the `opts` of sync!,
+  and push nothing, e.g. to ask every few seconds whether another device
+  wrote.
+
+  It returns what sync! does. Give its :cursors to the next step, whose
+  push then writes what this one merged. With a document per device, a
+  pull that finds nothing new is one listing of the store."
+  [state backends opts]
+  (let [kept (fn [_ cursor _] {:cursor cursor})]
+    (sync! state (map #(assoc % :push kept) backends) opts)))
 
 (defn finish
   "The `state` as it is by now, with the :state of the `step` of sync!

@@ -155,6 +155,15 @@ The waits of `default-cadence` are short after a change, long when
 nothing changed, and grow with each failure. Give waits of your own as
 the third argument.
 
+To learn sooner of what another device wrote, e.g. while the app is in
+front, call `pull!` between the syncs. It takes what `sync!` takes and
+returns the same, but it pushes nothing, so two open devices don't
+answer each other's writes with writes of their own. With a document per
+device, a pull that finds nothing new is one listing of the store. Give
+its cursors to the next step, and ask `next-pull` when to pull again,
+which is seconds after the last step. After a step that failed, it
+returns nil, and `next-sync` says when to try again.
+
 For control over the I/O, e.g. in a background task with a time budget,
 merge the documents that you fetch yourself with `reconcile`, as the
 [reference](doc/reference.md#a-step) describes.
